@@ -27,17 +27,31 @@ const open = buf => { const b = new Uint8Array(buf), o = findTiff(b); return o <
 
 const kindOf = b => b[0] === 0xFF && b[1] === 0xD8 ? 'JPEG' : str(b, 1, 3) === 'PNG' ? 'PNG' : str(b, 8, 4) === 'WEBP' ? 'WebP' : str(b, 4, 4) === 'ftyp' ? (/^avi/.test(str(b, 8, 4)) ? 'AVIF' : 'HEIC') : '';
 
+/** Electronic level of a camera, degrees: roll clockwise seen from behind, pitch upwards, both for the camera body and not for the turned photo.
+ *  The layouts are described in the ExifTool tag tables. Sony writes no such field into photos, Nikon encrypts it. */
+function level(t, k, make) {
+  const at = k[2], head = str(t.b, t.base + at, 12), i16 = (q, o) => q.v.getInt16(o, q.le), ok = (roll, pitch) => Math.abs(roll) <= 180 && Math.abs(pitch) <= 90 ? { roll, pitch } : null;
+  try {
+    if (head.startsWith('Panasonic\0')) { const d = t.dir(at + 12), v = [0x90, 0x91, 0x8C, 0x8D, 0x8E].map(n => d[n] ? i16(t, d[n][2]) : 0); return d[0x90] && d[0x91] && v.some(x => x) ? ok(v[0] / 10, -v[1] / 10) : null; }
+    if (head.startsWith('OLYMPUS\0') || head.startsWith('OM SYSTEM\0')) {
+      const o = head[1] === 'M' ? 12 : 8, p = new Tiff(t.b, t.base + at); p.le = str(t.b, t.base + at + o, 2) === 'II'; const s = p.dir(o + 4)[0x2020], d = s ? p.dir(s[0] === 7 ? s[2] : p.u32(s[2])) : {}, r = d[0x903], q = d[0x904];
+      return r && q && i16(p, r[2] + 2) && i16(p, q[2] + 2) ? ok(-i16(p, r[2]) / 10, i16(p, q[2]) / 10) : null;                  // the second number is 0 when the level is off
+    }
+    if (/^canon/i.test(make)) { const e = t.dir(at)[0x4059]; if (!e) return null; const [r, p] = [4, 5].map(i => { const x = t.v.getInt32(e[2] + 4 * i, t.le); return x > 1800 ? x - 3600 : x; }); return ok(-r / 10, p / 10); }
+  } catch { } return null;
+}
+
 /** Camera, focal length, clock, time zone, orientation, iPhone gravity sensor, and what is left of the camera's own notes.
  *  soft: program or iOS version, exif: the file has a camera block at all, note: size of the maker note in bytes, apple: numbers of the tags in the Apple note or null */
 export function readInfo(buf) {
-  const r = { make: '', model: '', f35: null, clock: null, off: null, orient: 1, acc: null, soft: '', exif: false, note: 0, apple: null, exposure: null, kind: kindOf(new Uint8Array(buf)) }, t = open(buf); if (!t) return r;
+  const r = { make: '', model: '', f35: null, clock: null, off: null, orient: 1, acc: null, level: null, soft: '', exif: false, note: 0, apple: null, exposure: null, kind: kindOf(new Uint8Array(buf)) }, t = open(buf); if (!t) return r;
   const a = t.dir(t.u32(4)), e = a[0x8769] ? t.dir(t.num(a[0x8769])) : {};
   r.exif = true; r.soft = t.text(a[0x131]); r.exposure = t.num(e[0x829A]);
   r.make = t.text(a[0x10F]); r.model = t.text(a[0x110]); r.orient = t.num(a[0x112]) || 1; r.f35 = t.num(e[0xA405]) || null;
   const m = /^(\d{4}):(\d\d):(\d\d) (\d\d):(\d\d):(\d\d)/.exec(t.text(e[0x9003]) || t.text(e[0x9004])); if (m && +m[1] > 1990) r.clock = Date.UTC(m[1], m[2] - 1, m[3], m[4], m[5], m[6]);
   const z = /^([+-])(\d\d):?(\d\d)/.exec(t.text(e[0x9011]) || t.text(e[0x9010])); if (z) r.off = (z[1] === '-' ? -1 : 1) * (z[2] * 60 + +z[3]);
   if (/Z$/.test(t.text(e[0x9011]))) r.off = 0;
-  const k = e[0x927C]; r.note = k ? k[1] : 0; if (k && str(t.b, t.base + k[2], 9) === 'Apple iOS') {                 // Apple maker note, tag 8: gravity in units of g
+  const k = e[0x927C]; r.note = k ? k[1] : 0; if (k && k[1] > 12) r.level = level(t, k, r.make); if (k && str(t.b, t.base + k[2], 9) === 'Apple iOS') {                 // Apple maker note, tag 8: gravity in units of g
     const p = new Tiff(t.b, t.base + k[2]); p.le = str(t.b, t.base + k[2] + 12, 2) === 'II'; const n = p.dir(14), g = n[8]; r.apple = Object.keys(n).map(Number); if (g && g[0] === 10 && g[1] === 3) { const v = [0, 1, 2].map(i => p.num(g, i)); if (v.every(x => x !== null)) r.acc = v; }
   }
   return r;

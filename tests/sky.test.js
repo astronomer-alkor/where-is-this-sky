@@ -3,7 +3,7 @@
 import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs';
 import { D, unit, cross, dot, app, jd, starVectors, zenithAt, aberrationVector, refractAll, km } from '../js/astro.js';
 import { Solver } from '../js/solve.js';
-import { locate, strip } from '../js/locate.js';
+import { locate, strip, upFromLevel } from '../js/locate.js';
 import { seen } from '../js/labels.js';
 import { readInfo } from '../js/exif.js';
 
@@ -49,4 +49,23 @@ test('tells why there is no tilt', () => {
   const n = Buffer.from(b), o = at(n, 'Apple iOS\0'), k = [...Array(n.readUInt16BE(o + 14)).keys()].map(x => o + 16 + 12 * x).find(x => n.readUInt16BE(x) === 8); n.writeUInt16BE(0x7777, k); i = info(n); assert.equal(i.acc, null); assert.ok(i.apple.length > 10, 'the note is there, the tilt is not');
   n.write('Other', o, 'latin1'); i = info(n); assert.equal(i.apple, null, 'not an Apple note'); assert.ok(i.note > 100);
   i = info(Buffer.from([0xFF, 0xD8, 0xFF, 0xDB, 0, 4, 0, 0, 0xFF, 0xD9])); assert.equal(i.exif, false); assert.equal(i.model, '');
+});
+
+/** A JPEG with nothing but a camera block: maker, orientation and the given maker note. note(at) gets its own offset in the TIFF */
+function fakeJpeg(make, note) {
+  const b = Buffer.alloc(600), entry = (at, tag, type, n, v) => { b.writeUInt16LE(tag, at); b.writeUInt16LE(type, at + 2); b.writeUInt32LE(n, at + 4); b.writeUInt32LE(v, at + 8); };
+  b.write('II*\0', 0, 'latin1'); b.writeUInt32LE(8, 4); b.writeUInt16LE(3, 8); entry(10, 0x10F, 2, make.length + 1, 60); entry(22, 0x112, 3, 1, 1); entry(34, 0x8769, 4, 1, 100); b.write(make, 60, 'latin1');
+  b.writeUInt16LE(1, 100); entry(102, 0x927C, 7, 300, 200); note(b, entry, 200); const h = Buffer.from([0xFF, 0xD8, 0xFF, 0xE1, 0, 0]); h.writeUInt16BE(b.length + 8, 4); return new Uint8Array(Buffer.concat([h, Buffer.from('Exif\0\0', 'latin1'), b])).buffer;
+}
+test('reads the electronic level of cameras', () => {
+  const i16 = x => x & 0xFFFF, panasonic = (r, p) => fakeJpeg('Panasonic', (b, e, at) => { b.write('Panasonic\0', at, 'latin1'); b.writeUInt16LE(2, at + 12); e(at + 14, 0x90, 3, 1, i16(r)); e(at + 26, 0x91, 3, 1, i16(p)); });
+  const canon = (r, p) => fakeJpeg('Canon', (b, e, at) => { b.writeUInt16LE(1, at); e(at + 2, 0x4059, 9, 6, at + 40); b.writeInt32LE(r, at + 56); b.writeInt32LE(p, at + 60); });
+  const olympus = (r, p, on) => fakeJpeg('OLYMPUS CORPORATION', (b, e, at) => { b.write('OLYMPUS\0II', at, 'latin1'); b.writeUInt16LE(1, at + 12); e(at + 14, 0x2020, 13, 1, 40); b.writeUInt16LE(2, at + 40); e(at + 42, 0x903, 8, 2, i16(r) + on * 65536); e(at + 54, 0x904, 8, 2, i16(p) + on * 65536); });
+  for (const f of [panasonic(25, -300), canon(3575, 300), olympus(-25, 300, 1)]) assert.deepEqual(readInfo(f).level, { roll: 2.5, pitch: 30 });
+  assert.equal(readInfo(panasonic(0, 0)).level, null, 'no sensor'); assert.equal(readInfo(olympus(-25, 300, 0)).level, null, 'the level is off'); assert.equal(readInfo(canon(9000, 0)).level, null, 'nonsense');
+  assert.equal(readInfo(fakeJpeg('SONY', (b, e, at) => b.write('SONY DSC ', at, 'latin1'))).level, null);
+  const near = (a, b) => a.forEach((x, i) => assert.ok(Math.abs(x - b[i]) < 1e-9, a + ' / ' + b));
+  near(upFromLevel({ roll: 0, pitch: 30 }, 1), [0, -Math.sqrt(3) / 2, .5]);                    // looks up: the zenith is ahead of the camera
+  near(upFromLevel({ roll: 10, pitch: 0 }, 1), [-Math.sin(10 * D), -Math.cos(10 * D), 0]);      // turned clockwise: the zenith goes to the left
+  near(upFromLevel({ roll: 90, pitch: 0 }, 6), [0, -1, 0]); near(upFromLevel({ roll: -90, pitch: 0 }, 8), [0, -1, 0]); // grip down is orientation 6, grip up is 8
 });

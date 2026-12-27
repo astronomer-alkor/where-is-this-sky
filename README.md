@@ -48,7 +48,7 @@ The stars alone narrow the place down very little. All of them were above the ho
 
 A phone is usually held without leaning left or right, so the zenith should be close to the vertical axis of the frame. On the map this gives a strip about 1,300 km wide. The page cuts it where the stars would be below the horizon, where it was not dark yet, and where people do not use the time zone of the camera clock. What is left is typically 6,000 km long, about 1.6% of the Earth.
 
-This is a guess, and the page says so. The strip held the true place for 24 of the 26 photos with a correct clock. In the other two the camera leaned by 7° and 11°, and the strip missed by about 200 and 600 km. I chose its width on these same photos, so on new ones it may do worse.
+This is a guess, and the page says so. The strip held the true place for 24 of the 27 photos. Two of the misses came from camera clocks that were 1 and 5 hours behind, and with the right time both places fall inside. In the third photo the camera leaned by 7°. I chose the width of the strip on these same photos, so on new ones it may do worse.
 
 ### Speed
 
@@ -58,6 +58,7 @@ In Chrome on a Mac a photo takes about a second, 5 seconds at most, and a refusa
 
 - Find a point from stars alone, with no tilt and no horizon. Walls, poles and trees do not replace a horizon: I tried them on six photos and the answers were off by 77 to 2,136 km.
 - Get the tilt back when it is gone. Snapseed erased it from one test photo, and messengers and other editors can do the same. Open “What is written in the file” to see what is left.
+- Get the tilt from most cameras. Sony does not write it into photos, and Nikon encrypts it. Panasonic, Olympus and some new Canon cameras store their electronic level, and the page reads it. I checked the reading on one Panasonic photo and on made-up files, not on photos of stars.
 - Use the tilt after the photo has been cropped or zoomed later. The page notices this and asks for the horizon.
 - Work through clouds, from star trails, or with only a small piece of sky in the frame.
 
@@ -69,7 +70,7 @@ There is nothing to install or build. Serve the folder and open http://localhost
 python3 -m http.server 8080
 ```
 
-`node --test` draws the sky for three places, checks that the page finds them within 5 km and refuses mirrored skies and noise. It also checks the strip, the camera data, and that a star hidden behind a wall gets no label.
+`node --test` draws the sky for three places, checks that the page finds them within 5 km and refuses mirrored skies and noise. It also checks the strip, the camera data, the electronic level, and that a star hidden behind a wall gets no label.
 
 The code was written by Claude Opus 5.6.
 

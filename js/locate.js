@@ -6,8 +6,14 @@ import { fit, ray } from './solve.js';
 export function upFromSensor(acc, orient, w, h) {
   const g = Math.hypot(...acc); if (!(g > .9 && g < 1.1)) return null;                      // the hand was shaking or the numbers are damaged
   if (orient === 1 && h > w) orient = acc[1] <= 0 ? 6 : 8;                                   // saved again with the pixels already turned
-  const [x, y, z] = [acc[1], acc[0], acc[2]], q = { 1: [x, y], 6: [-y, x], 3: [-x, -y], 8: [y, -x] }[orient]; return q ? unit([q[0], q[1], z]) : null;
+  const [x, y, z] = [acc[1], acc[0], acc[2]], q = turn(x, y, orient); return q ? unit([q[0], q[1], z]) : null;
 }
+/** Electronic level of a camera -> the same */
+export function upFromLevel({ roll, pitch }, orient) {
+  const r = roll * D, p = pitch * D, x = -Math.sin(r) * Math.cos(p), y = -Math.cos(r) * Math.cos(p), q = turn(x, y, orient); return q ? unit([...q, Math.sin(p)]) : null;
+}
+/** From the axes of the sensor to the axes of the photo as it is shown */
+const turn = (x, y, orient) => ({ 1: [x, y], 6: [-y, x], 3: [-x, -y], 8: [y, -x] })[orient];
 /** Two points of the horizon, pixels from the centre -> zenith in camera axes */
 export function upFromHorizon(cam, a, b) {
   const l = a[0] <= b[0] ? [a, b] : [b, a]; let z = unit(cross(ray(...l[0], cam), ray(...l[1], cam))); return z[1] > 0 ? z.map(x => -x) : z;
@@ -27,7 +33,7 @@ export function locate(cat, sol, ms, up) {
   const [lat, lon] = place(z, j); return { lat, lon, zen: z, elev: Math.asin(clamp(dot(z, [cam.R[2], cam.R[5], cam.R[8]]), -1, 1)) / D, cam };
 }
 /** Radius of the circle that should hold the true place about nine times out of ten, degrees on the globe (see the README) */
-export const radius = (how, soft = 0) => how === 'sensor' ? 2.2 : Math.max(.8, Math.hypot(.75, 2.2 * soft));
+export const radius = (how, soft = 0) => how === 'sensor' ? 2.2 : how === 'level' ? 3 : Math.max(.8, Math.hypot(.75, 2.2 * soft));
 
 /** No sensor and no horizon: where the photo could come from if the phone was held upright, not leaning left or right by more than LEAN degrees.
  *  Then the zenith lies near the vertical axis of the frame, and on the map that is a strip. It is cut where the recognised stars would be under

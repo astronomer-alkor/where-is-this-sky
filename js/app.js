@@ -1,7 +1,7 @@
 import { T } from './text.js';
 import { start, solve, bitmap } from './engine.js';
 import { readInfo, readPlace } from './exif.js';
-import { locate, strip, upFromSensor, upFromHorizon, lineSoftness, radius, doubtClock } from './locate.js';
+import { locate, strip, upFromSensor, upFromLevel, upFromHorizon, lineSoftness, radius, doubtClock } from './locate.js';
 import { km } from './astro.js';
 import { drawLabels } from './labels.js';
 import { SkyMap, loadMap, townNear, townName, countryOf } from './map.js';
@@ -51,7 +51,7 @@ async function open(file, hintOff) {
     const r = await solve(bmp, i.f35, year, say, () => !live()); if (!live()) return; S.sol = r; show('status', false);
     if (!r.ok) return r.few ? failView('failFew', 'failFewP') : failView('failSky', 'failSkyP', r.n);
     const ratio = i.f35 ? r.f35 / i.f35 : 1, side = Math.max(r.w, r.h) / Math.min(r.w, r.h), whole = [4 / 3, 16 / 9, 1, 3 / 2].some(q => Math.abs(side / q - 1) < .012); S.cropped = ratio > 1.14 || ratio < .88 || !whole;
-    const up = i.acc && upFromSensor(i.acc, i.orient, r.w, r.h); if (up && !S.cropped) S.up = { how: 'sensor', f: () => up, soft: 0 }; S.lostSensor = !!up && S.cropped; S.badSensor = !!i.acc && !up;
+    const up = i.acc ? upFromSensor(i.acc, i.orient, r.w, r.h) : i.level && upFromLevel(i.level, i.orient); if (up && !S.cropped) S.up = { how: i.acc ? 'sensor' : 'level', f: () => up, soft: 0 }; S.lostSensor = !!up && S.cropped; S.badSensor = !!i.acc && !up;
     next();
   } catch (e) { console.error(e); if (live()) failView('failMem', 'failMemP'); }
 }
@@ -71,9 +71,10 @@ function noPlace() { S.view = noPlace; show('result', false); card($('ask'), t.n
 /** One sentence: why the file does not tell where up is */
 function why() {
   const i = S.info, cam = camera(i); if (S.lostSensor) return t.cropped; if (S.badSensor) return t.wShaken; if (!i.make && !i.model) return t.wNothing;
+  if (/nikon/i.test(i.make)) return t.wNikon(cam); if (/sony|canon|fuji|panasonic|olympus|^om |pentax|ricoh|leica|sigma|hasselblad/i.test(i.make) && !/xperia|^(so-|sov|xq-)/i.test(i.model)) return t.wCamera(cam);
   if (!/apple/i.test(i.make)) return t.wOther(cam); const app = i.soft && !/^\d+(\.\d+)*$/.test(i.soft) && i.soft; return i.apple ? t.wNoTilt(cam) : app ? t.wEditor(cam, app) : t.wNoNote(cam);
 }
-const camera = i => (i.model.toLowerCase().startsWith(i.make.toLowerCase()) ? '' : i.make + ' ').replace(/^apple /i, '') + i.model;
+const camera = i => (i.model.toLowerCase().startsWith(i.make.toLowerCase().split(' ')[0]) ? '' : i.make + ' ').replace(/^apple /i, '') + i.model;
 /** What the camera wrote, without the coordinates: enough to see why the tilt is missing */
 function fileNotes() {
   const i = S.info, d = el('details'), l = el('dl'), img = $('photo'), n = x => (x < 0 ? '−' : '') + Math.abs(x).toFixed(2); d.append(el('summary', '', t.notes), l); d.ontoggle = () => { S.notes = d.open; }; d.open = !!S.notes;
@@ -81,7 +82,7 @@ function fileNotes() {
     [t.nFile, [S.file.name.length > 32 ? S.file.name.slice(0, 20) + '…' + S.file.name.slice(-10) : S.file.name, i.kind, img.naturalWidth + '×' + img.naturalHeight, (S.file.size / 1e6).toFixed(1) + (ru ? ' МБ' : ' MB')].filter(Boolean).join(', ')],
     [t.nCamera, camera(i) || t.none], [t.nSoft, i.soft || t.none], [t.nClock, i.clock == null ? t.none : new Date(i.clock).toISOString().slice(0, 19).replace('T', ' ') + (i.off == null ? ', ' + t.nNoZone : ', UTC' + offName(i.off))],
     [t.nLens, [i.exposure && +i.exposure.toPrecision(2) + (ru ? ' с' : ' s'), i.f35 && Math.round(i.f35) + (ru ? ' мм' : ' mm')].filter(Boolean).join(', ') || t.none],
-    [t.nApple, i.apple ? t.nTags(i.apple.length) : i.note > 1 ? t.nForeign : t.none], [t.nTilt, i.acc ? i.acc.map(n).join(', ') : t.none],
+    [t.nApple, i.apple ? t.nTags(i.apple.length) : i.note > 1 ? t.nForeign : t.none], [t.nTilt, i.acc ? i.acc.map(n).join(', ') : i.level ? t.nLevel(n(i.level.roll), n(i.level.pitch)) : t.none],
   ]) l.append(el('dt', '', k), el('dd', '', v));
   return d;
 }
@@ -144,7 +145,7 @@ function answer() {
   }
   const bad = band ? null : doubtClock(r, ms, S.off); $('doubt').replaceChildren(); if (bad) { const k = 'd' + bad[0].toUpperCase() + bad.slice(1); card($('doubt'), t[k], [t[k + 'P']], [[t.fix, retime, 'small']], 'card warn'); }
   $('when').replaceChildren(...clockLine());
-  $('how').textContent = t.stars(S.sol.stars.length) + ' ' + t[S.up.how]; if (S.up.how === 'sensor') { const q = el('button', 'link', t.better); q.onclick = drawHorizon; $('how').append(el('br'), q); }
+  $('how').textContent = t.stars(S.sol.stars.length) + ' ' + t[S.up.how]; if (S.up.how !== 'horizon') { const q = el('button', 'link', t.better); q.onclick = drawHorizon; $('how').append(el('br'), q); }
   requestAnimationFrame(() => S && setTimeout(async () => { const s = S, a = r; const place = readPlace(await s.file.arrayBuffer()); if (S === s && S.ans === a) show2(place); })); map.show({ guess: [r.lat, band ? 0 : r.lon], km: kmR, band, ru });
 }
 const [zin, zout] = $('zoom').children; zin.onclick = () => map.zoom(1 / 1.7); zout.onclick = () => map.zoom(1.7);
