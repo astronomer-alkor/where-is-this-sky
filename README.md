@@ -58,7 +58,7 @@ There is nothing to install or build. Serve the folder and open http://localhost
 python3 -m http.server 8080
 ```
 
-`node --test` draws the sky for three places, checks that the page finds them within 5 km, and checks that it refuses mirrored skies and noise.
+`node --test` draws the sky for three places, checks that the page finds them within 5 km and refuses mirrored skies and noise. It also checks that a star hidden behind a wall gets no label.
 
 The code was written by Claude Opus 5.6.
 

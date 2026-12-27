@@ -4,6 +4,7 @@ import test from 'node:test'; import assert from 'node:assert/strict'; import fs
 import { D, unit, cross, dot, app, jd, starVectors, zenithAt, aberrationVector, refractAll, km } from '../js/astro.js';
 import { Solver } from '../js/solve.js';
 import { locate } from '../js/locate.js';
+import { seen } from '../js/labels.js';
 
 const cat = JSON.parse(fs.readFileSync(new URL('../data/stars.json', import.meta.url))), solver = new Solver(cat);
 const W = 1500, H = 2000, F35 = 26, F = F35 / 43.27 * Math.hypot(W, H);
@@ -33,3 +34,10 @@ for (const [name, lat, lon, when, az, alt, roll, seed] of PLACES) test(name, () 
   const m = g.slice(); for (let y = 0; y < H; y++) m.subarray(y * W, y * W + W).reverse(); assert.ok(!solver.solve(m, W, H, F35, year).ok, 'a mirrored sky does not exist');
 });
 test('noise is not a sky', () => { const rnd = random(5), g = new Float32Array(W * H).map(() => 20 + 12 * rnd()); assert.ok(!solver.solve(g, W, H, F35, 2026).ok); });
+test('only stars visible in the photo get a label', () => {
+  const sol = { points: [[10, 10], [300, 40], [-200, 90]], stars: [[0, 7]], cam: { f: 1500 } };
+  assert.deepEqual(seen(sol, 7, [10.4, 10]), [10, 10], 'matched star');
+  assert.deepEqual(seen(sol, 8, [302, 41]), [300, 40], 'bright point a little off');
+  assert.equal(seen(sol, 9, [320, 40]), null, 'hidden star');
+  assert.equal(seen(sol, 9, [11, 10]), null, 'the point belongs to another star');
+});
