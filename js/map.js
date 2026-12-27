@@ -25,8 +25,9 @@ export class SkyMap {
   }
   zoom(k) { this.half = clamp(this.half * k, 60, 9000); this.later(); }
   later() { this.raf ||= requestAnimationFrame(() => { this.raf = 0; this.draw(); }); }
-  /** s: {guess: [lat, lon], km, truth: [lat, lon] or null, band: true if only the latitude is known, ru} */
+  /** s: {guess: [lat, lon], km, truth: [lat, lon] or null, band: true if only the latitude is known, strip: result of strip() instead of guess and km, ru} */
   show(s) { this.s = s; this.at = [...s.guess]; let far = s.km; if (s.truth) far = Math.max(far, Math.acos(clamp(dot(vec(s.truth[1] * D, s.truth[0] * D), vec(s.guess[1] * D, s.guess[0] * D)), -1, 1)) * 6371); this.half = clamp(far * 1.7, 260, 9000); if (s.band) this.half = 6000; this.draw(); }
+  showStrip(strip, truth, ru) { const c = unit(strip.mid.reduce((q, m) => [q[0] + m[0], q[1] + m[1], q[2] + m[2]], [0, 0, 0])), far = v => Math.acos(clamp(dot(v, c), -1, 1)) * 6371; this.s = { strip, truth, ru }; this.at = [Math.asin(c[2]) / D, Math.atan2(c[1], c[0]) / D]; this.half = clamp(Math.max(...strip.mid.map(far), truth ? far(vec(truth[1] * D, truth[0] * D)) : 0) * 1.12, 600, 9000); this.draw(); }
   frame() { const z = vec(this.at[1] * D, this.at[0] * D), e = unit(cross([0, 0, 1], z)), n = cross(z, e); return { z, e, n }; }
   draw() {
     if (!this.s || !layers) return; const { c, g } = this, dpr = Math.min(3, devicePixelRatio || 1), w = this.w = c.clientWidth, h = this.h = c.clientHeight; if (!w) return; if (c.width !== Math.round(w * dpr)) c.width = Math.round(w * dpr); if (c.height !== Math.round(h * dpr)) c.height = Math.round(h * dpr);
@@ -50,12 +51,20 @@ export class SkyMap {
     // the answer
     const ring = new Path2D(), line = new Path2D(); let first = true; g.strokeStyle = '#ffc857'; g.fillStyle = 'rgba(255,200,87,.14)'; g.lineWidth = 2;
     if (s.band) { for (const d of [-s.km / 111.2, s.km / 111.2]) { first = true; for (let l = 0; l <= 360; l += 2) { const q = pt(clamp(s.guess[0] + d, -89.9, 89.9), s.guess[1] + l); if (q[2] > EDGE - .1) { first = true; continue; } first ? line.moveTo(q[0], q[1]) : line.lineTo(q[0], q[1]); first = false; } } g.stroke(line); }
-    else {
+    else if (s.strip) {
+      const { rows, cells } = s.strip, on = (i, k) => !!cells[i]?.[k], q = rows.map(r => r.map(v => { put(...v); return [...out]; }));
+      for (let i = 0; i < cells.length; i++) for (let k = 0; k < cells[0].length; k++) {
+        if (!on(i, k)) continue; const c = [q[i][k], q[i][k + 1], q[i + 1][k + 1], q[i + 1][k]]; if (c.some(p => p[2] > EDGE - .1)) continue;
+        if (!on(i, k - 1)) { let e = k; while (on(i, e + 1)) e++; const b = [c[0], q[i][e + 1], q[i + 1][e + 1], c[3]]; b.forEach((p, n) => n ? ring.lineTo(p[0], p[1]) : ring.moveTo(p[0], p[1])); ring.closePath(); }
+        [[i - 1, k], [i, k + 1], [i + 1, k], [i, k - 1]].forEach((n, e) => { if (on(...n)) return; const a = c[e], b = c[(e + 1) % 4]; line.moveTo(a[0], a[1]); line.lineTo(b[0], b[1]); });
+      }
+      g.fillStyle = 'rgba(255,200,87,.22)'; g.fill(ring); g.lineCap = 'round'; g.stroke(line);
+    } else {
       const zz = vec(s.guess[1] * D, s.guess[0] * D), ee = unit(cross([0, 0, 1], zz)), nn = cross(zz, ee), r = s.km / 6371; for (let i = 0; i < 90; i++) { const a = i * 4 * D, q = [0, 1, 2].map(j => zz[j] * Math.cos(r) + (ee[j] * Math.cos(a) + nn[j] * Math.sin(a)) * Math.sin(r)); put(...q); i ? ring.lineTo(out[0], out[1]) : ring.moveTo(out[0], out[1]); } ring.closePath(); g.fill(ring); g.stroke(ring);
     }
     // towns: larger first, no overlaps
     const taken = [], put2 = (x, y, W, H) => { if (taken.some(b => x < b[0] + b[2] && b[0] < x + W && y < b[1] + b[3] && b[1] < y + H)) return false; taken.push([x, y, W, H]); return true; };
-    const G = s.band ? null : pt(...s.guess), T = s.truth && pt(...s.truth); if (G) put2(G[0] - 9, G[1] - 9, 18, 18); if (T) put2(T[0] - 9, T[1] - 9, 18, 18);
+    const G = s.band || s.strip ? null : pt(...s.guess), T = s.truth && pt(...s.truth); if (G) put2(G[0] - 9, G[1] - 9, 18, 18); if (T) put2(T[0] - 9, T[1] - 9, 18, 18);
     g.font = '12px system-ui, sans-serif'; g.textBaseline = 'middle'; const lim = this.half > 3000 ? 1 : this.half > 1500 ? 2 : this.half > 700 ? 4 : this.half > 350 ? 7 : 10; let shown = 0;
     if (!this.sorted) this.sorted = [...towns.towns].sort((a, b) => a[5] - b[5]);
     for (const t of this.sorted) {

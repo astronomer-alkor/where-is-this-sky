@@ -1,5 +1,5 @@
 // Where the camera looked among the stars + where is up in the photo + UTC time -> a point on the map
-import { D, dot, cross, unit, clamp, app, tr, jd, starVectors, aberrationVector, refractAll, place, zenithAt, sun } from './astro.js';
+import { D, dot, cross, unit, clamp, app, tr, jd, starVectors, vec, aberrationVector, refractAll, place, zenithAt, sun } from './astro.js';
 import { fit, ray } from './solve.js';
 
 /** iPhone gravity sensor -> zenith in the axes of the displayed photo (x right, y down, z forward). null if it cannot be trusted */
@@ -29,11 +29,28 @@ export function locate(cat, sol, ms, up) {
 /** Radius of the circle that should hold the true place about nine times out of ten, degrees on the globe (see the README) */
 export const radius = (how, soft = 0) => how === 'sensor' ? 2.2 : Math.max(.8, Math.hypot(.75, 2.2 * soft));
 
+/** No sensor and no horizon: where the photo could come from if the phone was held upright, not leaning left or right by more than LEAN degrees.
+ *  Then the zenith lies near the vertical axis of the frame, and on the map that is a strip. It is cut where the recognised stars would be under
+ *  the horizon, where it was not night yet, and where the time zone of the clock is not used. The lean was under 6° on 24 of 26 test photos (see the README).
+ *  Returns {rows: grid of unit vectors on the Earth, cells: which squares of the grid are in, hit(lat, lon): km to the strip} or null */
+const LEAN = 6, BACK = 10, STEP = 1;
+export function strip(cat, sol, ms, off) {
+  const j = jd(ms), V = starVectors(cat, 2000 + (j - 2451545) / 365.25), W = sol.stars.map(([, i]) => [V[3 * i], V[3 * i + 1], V[3 * i + 2]]), S = sun(j), R = sol.cam.R;
+  const spare = Math.max(2, Math.round(.02 * W.length)), night = Math.sin(-6 * D), low = Math.sin(-.6 * D);   // a few matches are lamps on the ground
+  const earth = (a, b) => { const z = app(R, [Math.sin(b * D), -Math.sin(a * D) * Math.cos(b * D), Math.cos(a * D) * Math.cos(b * D)]), [lat, lon] = place(z, j); return { z, lat, lon, v: vec(lon * D, lat * D) }; };
+  const can = ({ z, lon }) => { if (dot(z, S) > night) return false; if (offZone(lon, off)) return false; let bad = 0; for (const w of W) if (dot(w, z) < low && ++bad > spare) return false; return true; };
+  const rows = [], cells = [], mid = []; for (let a = -BACK; a <= 180; a += STEP) { rows.push([]); for (let b = -LEAN; b <= LEAN; b += STEP) rows.at(-1).push(earth(a, b).v); }
+  for (let i = 0; i + 1 < rows.length; i++) { cells.push([]); for (let k = 0; k + 1 < rows[0].length; k++) { const e = earth(-BACK + (i + .5) * STEP, -LEAN + (k + .5) * STEP), ok = can(e); cells[i].push(ok); if (ok) mid.push(e.v); } }
+  return mid.length ? { rows, cells, mid, hit: (lat, lon) => { const v = vec(lon * D, lat * D), d = Math.acos(clamp(Math.max(...mid.map(m => dot(m, v))), -1, 1)); return d < .75 * STEP * D ? 0 : d * 6371; } } : null;
+}
+/** Is this longitude too far from the ones where the time zone is used? off: minutes east of UTC */
+const offZone = (lon, off) => { const d = ((off / 4 - lon + 540) % 360 + 360) % 360 - 180; return d < -20 || d > 52; };
+
 export const sunAltitude = (lat, lon, ms) => Math.asin(clamp(dot(zenithAt(lat, lon, jd(ms)), sun(jd(ms))), -1, 1)) / D;
 /** Do the clock and the time zone agree with the sky? off: minutes east of UTC. Returns null, 'date', 'day' or 'zone' */
 export function doubtClock(p, ms, off) {
   if (sunAltitude(p.lat, p.lon, ms) > -5) return 'date';                                     // the sky in the photo belongs to daytime on that date
   const west = off / 4 - 48, east = off / 4 + 16; let low = 99;                              // longitudes where such a time zone is used
   for (let l = west; l <= east; l += 4) low = Math.min(low, sunAltitude(p.lat, l, ms)); if (low > -5) return 'day';
-  const d = ((off / 4 - p.lon + 540) % 360 + 360) % 360 - 180; return d < -20 || d > 52 ? 'zone' : null;
+  return offZone(p.lon, off) ? 'zone' : null;
 }

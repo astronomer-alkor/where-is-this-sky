@@ -9,6 +9,10 @@ function findTiff(b) {
   }
   for (let o = b.indexOf(0x45); o >= 0; o = b.indexOf(0x45, o + 1)) { if (b[o + 1] === 0x78 && b[o + 2] === 0x69 && b[o + 3] === 0x66 && b[o + 4] === 0 && b[o + 5] === 0 && tiff(o + 6)) return o + 6; }   // "Exif\0\0"
   for (const t of ['eXIf', 'EXIF']) { const c = [...t].map(x => x.charCodeAt(0)); for (let o = b.indexOf(c[0]); o >= 0 && o < b.length - 12; o = b.indexOf(c[0], o + 1)) if (b[o + 1] === c[1] && b[o + 2] === c[2] && b[o + 3] === c[3]) { if (tiff(o + 4)) return o + 4; if (tiff(o + 8)) return o + 8; } }
+  if (kindOf(b) === 'HEIC') for (let o = 0; o < b.length - 14; o++) {                          // some Android phones leave the "Exif" label out
+    if (!(b[o] === 0x49 && b[o + 1] === 0x49 && b[o + 2] === 42 && !b[o + 3]) && !(b[o] === 0x4D && b[o + 1] === 0x4D && !b[o + 2] && b[o + 3] === 42)) continue;
+    const t = new Tiff(b, o), at = t.u32(4); if (at < 1e5 && o + at < b.length - 2 && t.dir(at)[0x8769]) return o;
+  }
   return -1;
 }
 class Tiff {
@@ -21,16 +25,20 @@ class Tiff {
 }
 const open = buf => { const b = new Uint8Array(buf), o = findTiff(b); return o < 0 ? null : new Tiff(b, o); };
 
-/** Camera, focal length, clock, time zone, orientation, iPhone gravity sensor */
+const kindOf = b => b[0] === 0xFF && b[1] === 0xD8 ? 'JPEG' : str(b, 1, 3) === 'PNG' ? 'PNG' : str(b, 8, 4) === 'WEBP' ? 'WebP' : str(b, 4, 4) === 'ftyp' ? (/^avi/.test(str(b, 8, 4)) ? 'AVIF' : 'HEIC') : '';
+
+/** Camera, focal length, clock, time zone, orientation, iPhone gravity sensor, and what is left of the camera's own notes.
+ *  soft: program or iOS version, exif: the file has a camera block at all, note: size of the maker note in bytes, apple: numbers of the tags in the Apple note or null */
 export function readInfo(buf) {
-  const r = { make: '', model: '', f35: null, clock: null, off: null, orient: 1, acc: null }, t = open(buf); if (!t) return r;
+  const r = { make: '', model: '', f35: null, clock: null, off: null, orient: 1, acc: null, soft: '', exif: false, note: 0, apple: null, exposure: null, kind: kindOf(new Uint8Array(buf)) }, t = open(buf); if (!t) return r;
   const a = t.dir(t.u32(4)), e = a[0x8769] ? t.dir(t.num(a[0x8769])) : {};
+  r.exif = true; r.soft = t.text(a[0x131]); r.exposure = t.num(e[0x829A]);
   r.make = t.text(a[0x10F]); r.model = t.text(a[0x110]); r.orient = t.num(a[0x112]) || 1; r.f35 = t.num(e[0xA405]) || null;
   const m = /^(\d{4}):(\d\d):(\d\d) (\d\d):(\d\d):(\d\d)/.exec(t.text(e[0x9003]) || t.text(e[0x9004])); if (m && +m[1] > 1990) r.clock = Date.UTC(m[1], m[2] - 1, m[3], m[4], m[5], m[6]);
   const z = /^([+-])(\d\d):?(\d\d)/.exec(t.text(e[0x9011]) || t.text(e[0x9010])); if (z) r.off = (z[1] === '-' ? -1 : 1) * (z[2] * 60 + +z[3]);
   if (/Z$/.test(t.text(e[0x9011]))) r.off = 0;
-  const k = e[0x927C]; if (k && str(t.b, t.base + k[2], 9) === 'Apple iOS') {                 // Apple maker note, tag 8: gravity in units of g
-    const p = new Tiff(t.b, t.base + k[2]); p.le = str(t.b, t.base + k[2] + 12, 2) === 'II'; const g = p.dir(14)[8]; if (g && g[0] === 10 && g[1] === 3) { const v = [0, 1, 2].map(i => p.num(g, i)); if (v.every(x => x !== null)) r.acc = v; }
+  const k = e[0x927C]; r.note = k ? k[1] : 0; if (k && str(t.b, t.base + k[2], 9) === 'Apple iOS') {                 // Apple maker note, tag 8: gravity in units of g
+    const p = new Tiff(t.b, t.base + k[2]); p.le = str(t.b, t.base + k[2] + 12, 2) === 'II'; const n = p.dir(14), g = n[8]; r.apple = Object.keys(n).map(Number); if (g && g[0] === 10 && g[1] === 3) { const v = [0, 1, 2].map(i => p.num(g, i)); if (v.every(x => x !== null)) r.acc = v; }
   }
   return r;
 }

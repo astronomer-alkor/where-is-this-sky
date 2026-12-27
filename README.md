@@ -9,7 +9,7 @@ You give the page a phone photo of a starry night. It finds out which stars are 
 ## How it works
 
 1. **Which stars.** The page finds bright points in the photo and takes pairs of them. For each pair it looks over the whole sky for two stars the same distance apart. Every such guess turns the sky a certain way, and the page counts how many other points land on stars. A guess is accepted only if the chance of so many matches by luck is below 10⁻¹⁰.
-2. **Which way is up.** The point straight above the camera is called the zenith. An iPhone writes its tilt into the photo file, and that gives the zenith. If there is no tilt, you can put a line on a flat horizon: a sea, a lake or a plain.
+2. **Which way is up.** The point straight above the camera is called the zenith. An iPhone writes its tilt into the photo file, and that gives the zenith. If there is no tilt, the page says what it found in the file instead, and you can put a line on a flat horizon: a sea, a lake or a plain.
 3. **Where.** The declination of the zenith is the latitude. Its right ascension minus Greenwich sidereal time is the longitude, so the time of the photo matters: 4 minutes off is up to 111 km.
 
 The page accounts for proper motion, precession, nutation, aberration, refraction and lens distortion. It reads the coordinates in the file only after the answer is ready, to show how far off it was. With false coordinates written into copies of 27 photos, the answers did not change.
@@ -18,7 +18,7 @@ The page accounts for proper motion, precession, nutation, aberration, refractio
 
 I tried it on 27 night photos from Wikimedia Commons. I picked photos with visible stars, so this is not a success rate for any night photo.
 
-The stars were recognised in all 27. The place came out for 12. The other 15 have neither the tilt nor a flat horizon, and for those the page names the stars and says that it cannot tell the place.
+The stars were recognised in all 27. The place came out for 12. The other 15 have neither the tilt nor a flat horizon. For those the page names the stars and shows a wide strip on the map instead of a point.
 
 | Photo | Camera | Up from | Missed by |
 |---|---|---|---|
@@ -42,11 +42,22 @@ The stars were recognised in all 27. The place came out for 12. The other 15 hav
 - There were 45 pictures with nothing to recognise: 36 mirrored copies of photos, and 9 photos of the Moon, clouds, a street lamp and so on. The page refused all 45.
 - Three photos in the table (Oregon, Headlands, Alabama) were also used to tune the algorithm.
 
+### The strip
+
+The stars alone narrow the place down very little. All of them were above the horizon and it was night, which leaves from 4% to 30% of the Earth, and the page does not show that.
+
+A phone is usually held without leaning left or right, so the zenith should be close to the vertical axis of the frame. On the map this gives a strip about 1,300 km wide. The page cuts it where the stars would be below the horizon, where it was not dark yet, and where people do not use the time zone of the camera clock. What is left is typically 6,000 km long, about 1.6% of the Earth.
+
+This is a guess, and the page says so. The strip held the true place for 24 of the 26 photos with a correct clock. In the other two the camera leaned by 7° and 11°, and the strip missed by about 200 and 600 km. I chose its width on these same photos, so on new ones it may do worse.
+
+### Speed
+
 In Chrome on a Mac a photo takes about a second, 5 seconds at most, and a refusal up to 11 seconds. I tested Safari in the iPhone simulator. It has not been timed on a real iPhone, and Android has not been tried.
 
 ## What it cannot do
 
-- Find the place from stars alone, with no tilt and no horizon. Walls, poles and trees do not replace a horizon: I tried them on six photos and the answers were off by 77 to 2,136 km.
+- Find a point from stars alone, with no tilt and no horizon. Walls, poles and trees do not replace a horizon: I tried them on six photos and the answers were off by 77 to 2,136 km.
+- Get the tilt back when it is gone. Snapseed erased it from one test photo, and messengers and other editors can do the same. Open “What is written in the file” to see what is left.
 - Use the tilt after the photo has been cropped or zoomed later. The page notices this and asks for the horizon.
 - Work through clouds, from star trails, or with only a small piece of sky in the frame.
 
@@ -58,7 +69,7 @@ There is nothing to install or build. Serve the folder and open http://localhost
 python3 -m http.server 8080
 ```
 
-`node --test` draws the sky for three places, checks that the page finds them within 5 km and refuses mirrored skies and noise. It also checks that a star hidden behind a wall gets no label.
+`node --test` draws the sky for three places, checks that the page finds them within 5 km and refuses mirrored skies and noise. It also checks the strip, the camera data, and that a star hidden behind a wall gets no label.
 
 The code was written by Claude Opus 5.6.
 

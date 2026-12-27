@@ -1,7 +1,7 @@
 import { T } from './text.js';
 import { start, solve, bitmap } from './engine.js';
 import { readInfo, readPlace } from './exif.js';
-import { locate, upFromSensor, upFromHorizon, lineSoftness, radius, doubtClock } from './locate.js';
+import { locate, strip, upFromSensor, upFromHorizon, lineSoftness, radius, doubtClock } from './locate.js';
 import { km } from './astro.js';
 import { drawLabels } from './labels.js';
 import { SkyMap, loadMap, townNear, townName, countryOf } from './map.js';
@@ -51,7 +51,7 @@ async function open(file, hintOff) {
     const r = await solve(bmp, i.f35, year, say, () => !live()); if (!live()) return; S.sol = r; show('status', false);
     if (!r.ok) return r.few ? failView('failFew', 'failFewP') : failView('failSky', 'failSkyP', r.n);
     const ratio = i.f35 ? r.f35 / i.f35 : 1, side = Math.max(r.w, r.h) / Math.min(r.w, r.h), whole = [4 / 3, 16 / 9, 1, 3 / 2].some(q => Math.abs(side / q - 1) < .012); S.cropped = ratio > 1.14 || ratio < .88 || !whole;
-    const up = i.acc && upFromSensor(i.acc, i.orient, r.w, r.h); if (up && !S.cropped) S.up = { how: 'sensor', f: () => up, soft: 0 }; S.lostSensor = !!up && S.cropped;
+    const up = i.acc && upFromSensor(i.acc, i.orient, r.w, r.h); if (up && !S.cropped) S.up = { how: 'sensor', f: () => up, soft: 0 }; S.lostSensor = !!up && S.cropped; S.badSensor = !!i.acc && !up;
     next();
   } catch (e) { console.error(e); if (live()) failView('failMem', 'failMemP'); }
 }
@@ -59,20 +59,39 @@ async function open(file, hintOff) {
 // ---------------------------------------------------------------- what is still missing: up, then time
 function next() {
   $('ask').replaceChildren(); show('result', false); show('tools'); S.view = next; $('frame').classList.remove('draw'); show('loupe', false); labels(null);
-  if (!S.up) return S.noUp ? noPlace() : askUp();
+  if (!S.up && !S.noUp) return askUp();
   if (S.clock == null || S.off == null) { if (!S.noTime) return askTime(); }
+  if (!S.up) return area();
   answer();
 }
 const utc = () => S.clock == null || S.off == null ? null : S.clock - S.off * 6e4;
 const labels = zen => drawLabels($('over'), S.sol, S.cat, S.figures, { zen, ms: S.clock == null ? null : utc() ?? S.clock, ru });
-function askUp() { card($('ask'), t.askUp, [t.stars(S.sol.stars.length), S.lostSensor ? t.cropped : t.askUpP], [[t.yesUp, drawHorizon], [t.noUp, () => { S.noUp = true; next(); }, 'big ghost']]); }
-function noPlace() { card($('ask'), t.noPlace, [t.stars(S.sol.stars.length), t.noPlaceP], [[t.redraw, () => { S.noUp = false; drawHorizon(); }, 'link']]); }
+function askUp() { card($('ask'), t.askUp, [t.stars(S.sol.stars.length), why(), t.askUpP, fileNotes()], [[t.yesUp, drawHorizon], [t.noUp, () => { S.noUp = true; next(); }, 'big ghost']]); }
+function noPlace() { S.view = noPlace; show('result', false); card($('ask'), t.noPlace, [t.stars(S.sol.stars.length), why(), t.noPlaceP, fileNotes()], [[t.redraw, drawHorizon, 'link'], ...(utc() == null ? [[t.fix, retime, 'link']] : [])]); }
+/** One sentence: why the file does not tell where up is */
+function why() {
+  const i = S.info, cam = camera(i); if (S.lostSensor) return t.cropped; if (S.badSensor) return t.wShaken; if (!i.make && !i.model) return t.wNothing;
+  if (!/apple/i.test(i.make)) return t.wOther(cam); const app = i.soft && !/^\d+(\.\d+)*$/.test(i.soft) && i.soft; return i.apple ? t.wNoTilt(cam) : app ? t.wEditor(cam, app) : t.wNoNote(cam);
+}
+const camera = i => (i.model.toLowerCase().startsWith(i.make.toLowerCase()) ? '' : i.make + ' ').replace(/^apple /i, '') + i.model;
+/** What the camera wrote, without the coordinates: enough to see why the tilt is missing */
+function fileNotes() {
+  const i = S.info, d = el('details'), l = el('dl'), img = $('photo'), n = x => (x < 0 ? '−' : '') + Math.abs(x).toFixed(2); d.append(el('summary', '', t.notes), l); d.ontoggle = () => { S.notes = d.open; }; d.open = !!S.notes;
+  for (const [k, v] of [
+    [t.nFile, [S.file.name.length > 32 ? S.file.name.slice(0, 20) + '…' + S.file.name.slice(-10) : S.file.name, i.kind, img.naturalWidth + '×' + img.naturalHeight, (S.file.size / 1e6).toFixed(1) + (ru ? ' МБ' : ' MB')].filter(Boolean).join(', ')],
+    [t.nCamera, camera(i) || t.none], [t.nSoft, i.soft || t.none], [t.nClock, i.clock == null ? t.none : new Date(i.clock).toISOString().slice(0, 19).replace('T', ' ') + (i.off == null ? ', ' + t.nNoZone : ', UTC' + offName(i.off))],
+    [t.nLens, [i.exposure && +i.exposure.toPrecision(2) + (ru ? ' с' : ' s'), i.f35 && Math.round(i.f35) + (ru ? ' мм' : ' mm')].filter(Boolean).join(', ') || t.none],
+    [t.nApple, i.apple ? t.nTags(i.apple.length) : i.note > 1 ? t.nForeign : t.none], [t.nTilt, i.acc ? i.acc.map(n).join(', ') : t.none],
+  ]) l.append(el('dt', '', k), el('dd', '', v));
+  return d;
+}
+
 const two = n => String(n).padStart(2, '0'), offName = m => (m < 0 ? '−' : '+') + (Math.abs(m) / 60 | 0) + (m % 60 ? ':' + two(Math.abs(m) % 60) : '');
 function askTime() {
   const known = S.clock != null, row = el('div', 'row'), a = el('label', '', t.date), d = el('input'), b = el('label', '', t.zone), z = el('select'); d.type = 'datetime-local'; d.step = 1; if (known) d.value = new Date(S.clock).toISOString().slice(0, 19); a.append(d);
   const here = () => -new Date(d.value || Date.now()).getTimezoneOffset(), offs = [...new Set([...Array.from({ length: 27 }, (_, i) => (i - 12) * 60), -570, -210, -150, 210, 270, 330, 345, 390, 525, 570, 630, 765, here()])].sort((x, y) => x - y); for (const o of offs) { const q = el('option', '', 'UTC' + offName(o)); q.value = o; z.append(q); } z.value = S.off ?? S.hintOff ?? here(); b.append(z); row.append(a, b);
   const go = () => { const v = Date.parse((d.value.length === 16 ? d.value + ':00' : d.value) + 'Z'); if (!Number.isFinite(v)) { d.focus(); return; } S.clock = v; S.off = +z.value; S.noTime = S.asking = false; next(); };
-  const c = card($('ask'), known && !S.asking ? t.askZone : t.askTime, [known && !S.asking ? t.askZoneP : t.askTimeP, row], [[t.okTime, go], [t.noTime, () => { S.noTime = true; S.asking = false; answer(); }, 'link']]); if (S.asking) c.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  const c = card($('ask'), known && !S.asking ? t.askZone : t.askTime, [known && !S.asking ? t.askZoneP : t.askTimeP, row], [[t.okTime, go], [t.noTime, () => { S.noTime = true; S.asking = false; S.up ? answer() : noPlace(); }, 'link']]); if (S.asking) c.scrollIntoView({ block: 'center', behavior: 'smooth' });
 }
 
 // ---------------------------------------------------------------- horizon by hand
@@ -81,7 +100,7 @@ function drawHorizon() {
   const box = card($('ask'), t.drawH, [t.drawP], [[t.doneH, () => {
     const [a, b] = S.line, r = S.sol; if (Math.hypot((a[0] - b[0]) * r.w, (a[1] - b[1]) * r.h) < .25 * Math.min(r.w, r.h)) { box.querySelector('p').textContent = t.shortH; return; }
     const q = S.line.map(p => [(p[0] - .5) * r.w, (p[1] - .5) * r.h]); S.up = { how: 'horizon', f: cam => upFromHorizon(cam, ...q), soft: lineSoftness(r.cam, ...q) }; S.noUp = false; end(); next(); if (!$('result').hidden) $('result').scrollIntoView({ block: 'start', behavior: 'smooth' });
-  }]]);
+  }], [t.noUp, () => { S.noUp = true; end(); next(); }, 'link']]);
   const draw = () => {
     const w = c.clientWidth, h = c.clientHeight, d = Math.min(3, devicePixelRatio || 1), g = c.getContext('2d'); c.width = w * d; c.height = h * d; g.scale(d, d); const [a, b] = S.line.map(p => [p[0] * w, p[1] * h]), L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], R = 20;
     g.lineWidth = 2; g.strokeStyle = '#ffc857'; g.beginPath(); g.moveTo(a[0] - u[0] * 3000, a[1] - u[1] * 3000); g.lineTo(a[0] - u[0] * R, a[1] - u[1] * R); g.moveTo(a[0] + u[0] * R, a[1] + u[1] * R); g.lineTo(b[0] - u[0] * R, b[1] - u[1] * R); g.moveTo(b[0] + u[0] * R, b[1] + u[1] * R); g.lineTo(b[0] + u[0] * 3000, b[1] + u[1] * 3000); g.stroke();
@@ -98,6 +117,16 @@ function drawHorizon() {
   const end = () => { fr.onpointerdown = fr.onpointermove = fr.onpointerup = fr.onpointercancel = null; fr.className = ''; lp.hidden = true; }; draw(); S.redraw = draw;
 }
 
+// ---------------------------------------------------------------- no vertical: a strip instead of a point
+const retime = () => { S.asking = true; askTime(); };
+function area() {
+  const ms = utc(), a = ms != null && strip(S.cat, S.sol, ms, S.off); if (!a) return noPlace();
+  S.view = area; S.ans = a; $('ask').replaceChildren(); $('doubt').replaceChildren(); show('result'); $('where').textContent = t.strip; $('coords').textContent = ''; $('sure').textContent = t.stripP; map.showStrip(a, null, ru);
+  $('truth').replaceChildren(el('p', '', why() + ' ' + t.stripMore)); $('when').replaceChildren(...clockLine()); const h = el('button', 'small', t.redraw); h.onclick = drawHorizon; $('how').replaceChildren(t.stars(S.sol.stars.length), el('br'), h, fileNotes());
+  setTimeout(async () => { const s = S, p = readPlace(await s.file.arrayBuffer()); if (S !== s || S.ans !== a || !p) return; const d = a.hit(p.lat, p.lon); map.showStrip(a, [p.lat, p.lon], ru); const q = el('p'); q.innerHTML = d ? t.stripOut(Math.round(d)) : t.stripIn; $('truth').prepend(q); }, 50);   // the coordinates are read only after the strip is on the map
+}
+const clockLine = () => { const b = el('button', 'link', t.fix); b.onclick = retime; return [...(utc() == null ? [] : [t.when(new Date(S.clock).toLocaleString(ru ? 'ru' : 'en-GB', { timeZone: 'UTC', dateStyle: 'long', timeStyle: 'short' }) + ', UTC' + offName(S.off)) + ' ']), b]; };
+
 // ---------------------------------------------------------------- the answer
 const deg = (x, a, b) => Math.abs(x).toFixed(2) + '° ' + (x < 0 ? b : a);
 function answer() {
@@ -113,8 +142,8 @@ function answer() {
     const { t: town, d } = townNear(r.lat, r.lon), n = townName(town, ru), c = countryOf(town, ru); $('where').textContent = d < 60 ? t.near_(n, c) : t.from(Math.round(d / 10) * 10, n, c);
     $('coords').textContent = deg(r.lat, t.N, t.S) + ', ' + deg(r.lon, t.E, t.W); $('sure').textContent = (doubtClock(r, ms, S.off) ? t.sureIf : t.sure)(kmR);
   }
-  const bad = band ? null : doubtClock(r, ms, S.off), change = () => { S.asking = true; askTime(); }; $('doubt').replaceChildren(); if (bad) { const k = 'd' + bad[0].toUpperCase() + bad.slice(1); card($('doubt'), t[k], [t[k + 'P']], [[t.fix, change, 'small']], 'card warn'); }
-  const w = $('when'); w.textContent = ''; if (!band) w.append(t.when(new Date(S.clock).toLocaleString(ru ? 'ru' : 'en-GB', { timeZone: 'UTC', dateStyle: 'long', timeStyle: 'short' }) + ', UTC' + offName(S.off)) + ' '); const b = el('button', 'link', t.fix); b.onclick = change; w.append(b);
+  const bad = band ? null : doubtClock(r, ms, S.off); $('doubt').replaceChildren(); if (bad) { const k = 'd' + bad[0].toUpperCase() + bad.slice(1); card($('doubt'), t[k], [t[k + 'P']], [[t.fix, retime, 'small']], 'card warn'); }
+  $('when').replaceChildren(...clockLine());
   $('how').textContent = t.stars(S.sol.stars.length) + ' ' + t[S.up.how]; if (S.up.how === 'sensor') { const q = el('button', 'link', t.better); q.onclick = drawHorizon; $('how').append(el('br'), q); }
   requestAnimationFrame(() => S && setTimeout(async () => { const s = S, a = r; const place = readPlace(await s.file.arrayBuffer()); if (S === s && S.ans === a) show2(place); })); map.show({ guess: [r.lat, band ? 0 : r.lon], km: kmR, band, ru });
 }
