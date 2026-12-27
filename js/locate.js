@@ -37,7 +37,7 @@ export const radius = (how, soft = 0) => how === 'sensor' ? 2.2 : how === 'level
 
 /** No sensor and no horizon: where the photo could come from if the phone was held upright, not leaning left or right by more than LEAN degrees.
  *  Then the zenith lies near the vertical axis of the frame, and on the map that is a strip. It is cut where the recognised stars would be under
- *  the horizon, where it was not night yet, and where the time zone of the clock is not used. The lean was under 6° on 24 of 26 test photos (see the README).
+ *  the horizon, where it was not night yet, and where the time zone of the clock is not used. The lean was under 6° on 24 of 27 test photos (see the README).
  *  Returns {rows: grid of unit vectors on the Earth, cells: which squares of the grid are in, hit(lat, lon): km to the strip} or null */
 const LEAN = 6, BACK = 10, STEP = 1;
 export function strip(cat, sol, ms, off) {

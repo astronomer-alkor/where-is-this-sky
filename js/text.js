@@ -2,7 +2,7 @@ export const T = {
   en: {
     title: 'Where is this sky?', lead: 'Pick a photo of a starry night. The page finds which stars are in it and works out where on Earth it was taken.', choose: 'Choose a photo', private: 'The photo stays on your device: the page sends it nowhere.',
     tryone: 'Or try one of these', another: 'Another photo', by: (a, l) => `Photo: ${a}, ${l}`,
-    foot: 'Open code. Stars: Yale Bright Star Catalogue. Constellations: d3-celestial. Map: Natural Earth.',
+    code: 'Open code.', foot: 'Stars: Yale Bright Star Catalogue. Constellations: d3-celestial. Map: Natural Earth.',
     loading: 'Loading the sky', read: 'Looking for bright points', near: n => `${n} points found. Which stars are they?`, wide: n => `${n} points. The lens is unknown or did not fit, so I try them all. This takes longer`,
     hide: 'Hide names', show: 'Show names', redraw: 'Draw the horizon',
     failOpen: 'This file does not open', failOpenP: 'The browser cannot read it. If it is HEIC from an iPhone, open this page in Safari or save the photo as JPEG.',
@@ -29,7 +29,7 @@ export const T = {
   ru: {
     title: 'Где это небо?', lead: 'Выбери ночное фото со звёздами. Страница узнает звёзды и по ним посчитает, в каком месте Земли его сняли.', choose: 'Выбрать фото', private: 'Фото остаётся у тебя: страница никуда его не отправляет.',
     tryone: 'Или попробуй на этих', another: 'Другое фото', by: (a, l) => `Фото: ${a}, ${l}`,
-    foot: 'Код открыт. Звёзды: Йельский каталог ярких звёзд. Созвездия: d3-celestial. Карта: Natural Earth.',
+    code: 'Код открыт.', foot: 'Звёзды: Йельский каталог ярких звёзд. Созвездия: d3-celestial. Карта: Natural Earth.',
     loading: 'Загружаю небо', read: 'Ищу яркие точки', near: n => `Нашёл ${n} точек. Какие это звёзды?`, wide: n => `${n} точек. Объектив неизвестен или не подошёл, пробую все подряд. Это дольше`,
     hide: 'Скрыть подписи', show: 'Показать подписи', redraw: 'Провести горизонт',
     failOpen: 'Файл не открывается', failOpenP: 'Браузер не может его прочитать. Если это HEIC с айфона, открой страницу в Safari или сохрани фото в JPEG.',

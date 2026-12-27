@@ -2,6 +2,8 @@
 
 You give the page a phone photo of a starry night. It finds out which stars are in the picture and works out where on Earth the photo was taken. Everything runs in the browser, and the photo is not sent anywhere.
 
+**[Try it](https://astronomer-alkor.github.io/where-is-this-sky/)** with your own photo or with one of three examples. English and Russian.
+
 ![Two parts of the result page: stars named over a photo, and a map with the answer and the true place](preview.jpg)
 
 *The answer for a photo from A Coruña, Spain, was 35 km off. Yellow is the answer with its error circle, green is the place written in the file. Photo: [Bodhiria](https://commons.wikimedia.org/wiki/File:Cielo_A_Coru%C3%B1a_apag%C3%B3n.jpg), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), names and lines added.*
