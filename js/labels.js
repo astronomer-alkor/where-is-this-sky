@@ -16,10 +16,12 @@ export function seen(sol, star, q, deg = .2) {
 export function drawLabels(canvas, sol, cat, figures, { zen, ms, ru }) {
   const g = canvas.getContext('2d'), dpr = Math.min(3, devicePixelRatio || 1), w = canvas.clientWidth, h = canvas.clientHeight; canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); g.setTransform(dpr, 0, 0, dpr, 0, 0);
   const k = w / sol.w, cam = sol.cam, at = v => { if (zen && dot(v, zen) < -.005) return null; const q = project(v[0], v[1], v[2], cam); return q && [w / 2 + q[0] * k, h / 2 + q[1] * k]; }, spot = (i, v, deg) => { const q = (!zen || dot(v, zen) >= -.005) && project(v[0], v[1], v[2], cam), p = q && seen(sol, i, q, deg); return p && [w / 2 + p[0] * k, h / 2 + p[1] * k]; }, ins = (q, m = 0) => q && q[0] > m && q[1] > m && q[0] < w - m && q[1] < h - m;
-  const fs = clamp(w / 32, 11, 17), taken = []; g.lineCap = 'round';
-  const text = (s, x, y, font, color, force) => {
+  const fs = clamp(w / 32, 11, 17), taken = [], rings = []; g.lineCap = 'round';
+  const text = (s, x, y, font, color, area) => {
     g.font = font; const tw = g.measureText(s).width, H = parseFloat(font.match(/([\d.]+)px/)[1]) * 1.15; let ok = null;
-    for (const [dx, dy] of force ? [[-tw / 2, 0], [-tw / 2, H * 1.4], [-tw / 2, -H * 1.4]] : [[9, 0], [-9 - tw, 0], [-tw / 2, -H], [-tw / 2, H]]) { const b = [x + dx - 2, y + dy - H / 2, tw + 4, H]; if (b[0] > 1 && b[1] > 1 && b[0] + b[2] < w - 1 && b[1] + b[3] < h - 1 && !taken.some(q => b[0] < q[0] + q[2] && q[0] < b[0] + b[2] && b[1] < q[1] + q[3] && q[1] < b[1] + b[3])) { ok = b; break; } }
+    // names of stars give way to circles if they can, names of constellations always do: they move or stay out
+    const spots = area ? [0, 1.2, -1.2, 2.2, -2.2].flatMap(a => [0, .6, -.6].map(b => [tw * (b - .5), H * a])) : [[9, 0], [-9 - tw, 0], [-tw / 2, -H], [-tw / 2, H]];
+    for (const [dx, dy, loose] of area ? spots : [...spots, ...spots.map(q => [...q, true])]) { const b = [x + dx - 2, y + dy - H / 2, tw + 4, H]; if (b[0] > 1 && b[1] > 1 && b[0] + b[2] < w - 1 && b[1] + b[3] < h - 1 && !(loose ? taken : [...taken, ...rings]).some(q => b[0] < q[0] + q[2] && q[0] < b[0] + b[2] && b[1] < q[1] + q[3] && q[1] < b[1] + b[3])) { ok = b; break; } }
     if (!ok) return; taken.push(ok); g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 3.5; g.strokeStyle = 'rgba(5,8,14,.75)'; g.strokeText(s, ok[0] + 2, ok[1] + H / 2); g.fillStyle = color; g.fillText(s, ok[0] + 2, ok[1] + H / 2);
   };
   const names = [];
@@ -33,10 +35,12 @@ export function drawLabels(canvas, sol, cat, figures, { zen, ms, ru }) {
     }
     if (n >= 3 && n >= all * .45 || n >= 6) names.push([figures[id].n[ru ? 1 : 0], sx / n, sy / n, n]);
   }
+  const later = [], ring = (q, R) => rings.push([q[0] - R - 1, q[1] - R - 1, 2 * R + 2, 2 * R + 2]);
   if (ms != null) for (const p of wanderers(jd(ms), zen)) {
-    const q = spot(-1, p.v, p.id === 'moon' ? .5 : .2); if (!ins(q, 3) || p.id === 'moon' && p.phase < .02) continue; g.lineWidth = 1.6; g.strokeStyle = '#ffb27a'; g.beginPath(); g.arc(q[0], q[1], p.id === 'moon' ? Math.max(9, .8 * D * cam.f * k) : 7, 0, 7); g.stroke(); text(PL[p.id][ru ? 1 : 0], q[0], q[1], `600 ${fs}px system-ui, sans-serif`, '#ffc79c');
+    const q = spot(-1, p.v, p.id === 'moon' ? .5 : .2); if (!ins(q, 3) || p.id === 'moon' && p.phase < .02) continue; g.lineWidth = 1.6; g.strokeStyle = '#ffb27a'; g.beginPath(); const R = p.id === 'moon' ? Math.max(9, .8 * D * cam.f * k) : 7; g.arc(q[0], q[1], R, 0, 7); g.stroke(); ring(q, R); later.push([PL[p.id][ru ? 1 : 0], q[0], q[1], `600 ${fs}px system-ui, sans-serif`, '#ffc79c']);
   }
   const max = clamp(w * h / 14000, 8, 26); let shown = 0;
-  for (let i = 0; i < cat.length; i++) { const s = cat[i]; if (s[4] > 2.7 || shown >= max) break; if (!s[6]) continue; const q = spot(i, vec(s[0] * D, s[1] * D)); if (!ins(q, 3)) continue; g.lineWidth = 1.2; g.strokeStyle = 'rgba(255,214,120,.9)'; g.beginPath(); g.arc(q[0], q[1], 5, 0, 7); g.stroke(); text(ru && RU[s[5]] || s[5], q[0], q[1], `${fs}px system-ui, sans-serif`, '#ffe1a0'); shown++; }
+  for (let i = 0; i < cat.length; i++) { const s = cat[i]; if (s[4] > 2.7 || shown >= max) break; if (!s[6]) continue; const q = spot(i, vec(s[0] * D, s[1] * D)); if (!ins(q, 3)) continue; g.lineWidth = 1.2; g.strokeStyle = 'rgba(255,214,120,.9)'; g.beginPath(); g.arc(q[0], q[1], 5, 0, 7); g.stroke(); ring(q, 5); later.push([ru && RU[s[5]] || s[5], q[0], q[1], `${fs}px system-ui, sans-serif`, '#ffe1a0']); shown++; }
+  for (const a of later) text(...a);
   for (const [s, x, y] of names.sort((a, b) => b[3] - a[3])) text(s.toUpperCase(), x, y, `600 ${fs * .95}px system-ui, sans-serif`, '#a9d2ff', true);
 }
