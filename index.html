@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; connect-src 'self'; img-src 'self' blob: data:; style-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Where is this sky?</title>
+<meta name="description" content="A phone photo of the night sky in, a place on the map out. Runs on your device.">
+<meta name="theme-color" content="#0c0e12">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230c0e12'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%23ffc857' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='3' fill='%23ffc857'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><button id="home" class="plain"></button><button id="lang" class="plain"></button></header>
+<main>
+<section id="start">
+  <h1 data-t="title"></h1>
+  <p class="lead" data-t="lead"></p>
+  <label class="big" for="file"><span data-t="choose"></span></label>
+  <input id="file" type="file" accept="image/*">
+  <p class="note" data-t="private"></p>
+  <h2 data-t="tryone"></h2>
+  <div id="examples"></div>
+</section>
+<section id="work" hidden>
+  <div id="frame"><img id="photo" alt=""><canvas id="over"></canvas><canvas id="loupe" hidden></canvas></div>
+  <div id="status" role="status" hidden><p id="stage"></p><div id="bar"><i></i></div></div>
+  <div id="fail" hidden></div>
+  <div id="tools" hidden><button id="toggle" class="small"></button></div>
+  <div id="ask"></div>
+  <div id="result" hidden>
+    <h1 id="where"></h1>
+    <p id="coords"></p>
+    <div id="mapbox"><canvas id="map"></canvas><div id="zoom"><button aria-label="+">+</button><button aria-label="-">−</button></div></div>
+    <p id="sure"></p>
+    <div id="truth"></div>
+    <div id="doubt"></div>
+    <p id="when"></p>
+    <p id="how"></p>
+  </div>
+  <button id="again" class="big ghost" data-t="another"></button>
+</section>
+</main>
+<footer><p data-t="foot"></p></footer>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
