@@ -11,7 +11,7 @@ You give the page a phone photo of a starry night. It finds out which stars are 
 ## How it works
 
 1. **Which stars.** The page finds bright points in the photo and takes pairs of them. For each pair it looks over the whole sky for two stars the same distance apart. Every such guess turns the sky a certain way, and the page counts how many other points land on stars. A guess is accepted only if the chance of so many matches by luck is below 10⁻¹⁰.
-2. **Which way is up.** The point straight above the camera is called the zenith. An iPhone writes its tilt into the photo file, and that gives the zenith. If there is no tilt, the page says what it found in the file instead, and you can put a line on a flat horizon: a sea, a lake or a plain.
+2. **Which way is up.** The point straight above the camera is called the zenith. An iPhone writes its tilt into the photo file, and that gives the zenith. If there is no tilt, the page says what it found in the file instead, and you can put a line on a flat horizon: a sea, a lake or a plain. If the horizon is below the photo, you can place it there by eye. That answer is rough, and its circle is about 600 to 1,200 km in radius. I guessed that size and have not tested it.
 3. **Where.** The declination of the zenith is the latitude. Its right ascension minus Greenwich sidereal time is the longitude, so the time of the photo matters: 4 minutes off is up to 111 km.
 
 The page accounts for proper motion, precession, nutation, aberration, refraction and lens distortion. It reads the coordinates in the file only after the answer is ready, to show how far off it was. With false coordinates written into copies of 27 photos, the answers did not change.

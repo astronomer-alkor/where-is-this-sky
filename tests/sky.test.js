@@ -3,7 +3,7 @@
 import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs';
 import { D, unit, cross, dot, app, jd, starVectors, zenithAt, aberrationVector, refractAll, km } from '../js/astro.js';
 import { Solver } from '../js/solve.js';
-import { locate, strip, upFromLevel } from '../js/locate.js';
+import { locate, strip, upFromLevel, upFromHorizon } from '../js/locate.js';
 import { seen } from '../js/labels.js';
 import { readInfo } from '../js/exif.js';
 
@@ -68,4 +68,8 @@ test('reads the electronic level of cameras', () => {
   near(upFromLevel({ roll: 0, pitch: 30 }, 1), [0, -Math.sqrt(3) / 2, .5]);                    // looks up: the zenith is ahead of the camera
   near(upFromLevel({ roll: 10, pitch: 0 }, 1), [-Math.sin(10 * D), -Math.cos(10 * D), 0]);      // turned clockwise: the zenith goes to the left
   near(upFromLevel({ roll: 90, pitch: 0 }, 6), [0, -1, 0]); near(upFromLevel({ roll: -90, pitch: 0 }, 8), [0, -1, 0]); // grip down is orientation 6, grip up is 8
+});
+test('a horizon below the photo', () => {
+  const cam = { f: 1100, c: [0, 0], k: [-.05, .01], Rd: 1200 }, up = [0, -Math.cos(60 * D), Math.sin(60 * D)], y = 1100 * Math.tan(60 * D), z = upFromHorizon(cam, [-700, y], [700, y]);
+  assert.ok(Math.acos(dot(z, up)) / D < 2, 'the camera looks 60 degrees up'); assert.ok(z[2] > .8);
 });

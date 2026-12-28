@@ -14,9 +14,17 @@ export function upFromLevel({ roll, pitch }, orient) {
 }
 /** From the axes of the sensor to the axes of the photo as it is shown */
 const turn = (x, y, orient) => ({ 1: [x, y], 6: [-y, x], 3: [-x, -y], 8: [y, -x] })[orient];
+/** The same as ray(), but outside the photo, where the lens distortion was never measured, it stays as it is in the corner */
+const look = (x, y, cam) => {
+  const r = Math.hypot(x - cam.c[0], y - cam.c[1]); if (r <= cam.Rd) return ray(x, y, cam); const q = cam.Rd / r, [a, b, c] = ray(cam.c[0] + (x - cam.c[0]) * q, cam.c[1] + (y - cam.c[1]) * q, cam); return unit([a / q, b / q, c]);
+};
+/** Error of a horizon placed by eye below the photo, degrees: my guess, not a measurement. The further below the edge, the bigger. a, b: the ends of the line, h: height of the photo */
+export function eyeSoftness(cam, a, b, h) {
+  const down = y => Math.atan((y - cam.c[1]) / cam.f) / D; return 5 + .2 * Math.max(0, down((a[1] + b[1]) / 2) - down(h / 2));
+}
 /** Two points of the horizon, pixels from the centre -> zenith in camera axes */
 export function upFromHorizon(cam, a, b) {
-  const l = a[0] <= b[0] ? [a, b] : [b, a]; let z = unit(cross(ray(...l[0], cam), ray(...l[1], cam))); return z[1] > 0 ? z.map(x => -x) : z;
+  const l = a[0] <= b[0] ? [a, b] : [b, a]; let z = unit(cross(look(...l[0], cam), look(...l[1], cam))); return z[1] > 0 ? z.map(x => -x) : z;
 }
 /** How far the zenith moves, degrees rms, if each end of the line is off by `deg` */
 export function lineSoftness(cam, a, b, deg = .15) {
@@ -33,7 +41,7 @@ export function locate(cat, sol, ms, up) {
   const [lat, lon] = place(z, j); return { lat, lon, zen: z, elev: Math.asin(clamp(dot(z, [cam.R[2], cam.R[5], cam.R[8]]), -1, 1)) / D, cam };
 }
 /** Radius of the circle that should hold the true place about nine times out of ten, degrees on the globe (see the README) */
-export const radius = (how, soft = 0) => how === 'sensor' ? 2.2 : how === 'level' ? 3 : Math.max(.8, Math.hypot(.75, 2.2 * soft));
+export const radius = (how, soft = 0) => how === 'sensor' ? 2.2 : how === 'level' ? 3 : how === 'eye' ? soft : Math.max(.8, Math.hypot(.75, 2.2 * soft));
 
 /** No sensor and no horizon: where the photo could come from if the phone was held upright, not leaning left or right by more than LEAN degrees.
  *  Then the zenith lies near the vertical axis of the frame, and on the map that is a strip. It is cut where the recognised stars would be under

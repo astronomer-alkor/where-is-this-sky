@@ -1,8 +1,8 @@
 import { T } from './text.js';
 import { start, solve, bitmap } from './engine.js';
 import { readInfo, readPlace } from './exif.js';
-import { locate, strip, upFromSensor, upFromLevel, upFromHorizon, lineSoftness, radius, doubtClock } from './locate.js';
-import { km } from './astro.js';
+import { locate, strip, upFromSensor, upFromLevel, upFromHorizon, lineSoftness, eyeSoftness, radius, doubtClock } from './locate.js';
+import { D, km } from './astro.js';
 import { drawLabels } from './labels.js';
 import { SkyMap, loadMap, townNear, townName, countryOf } from './map.js';
 
@@ -66,7 +66,7 @@ function next() {
 }
 const utc = () => S.clock == null || S.off == null ? null : S.clock - S.off * 6e4;
 const labels = zen => drawLabels($('over'), S.sol, S.cat, S.figures, { zen, ms: S.clock == null ? null : utc() ?? S.clock, ru });
-function askUp() { card($('ask'), t.askUp, [t.stars(S.sol.stars.length), why(), t.askUpP, fileNotes()], [[t.yesUp, drawHorizon], [t.noUp, () => { S.noUp = true; next(); }, 'big ghost']]); }
+function askUp() { card($('ask'), t.askUp, [t.stars(S.sol.stars.length), why(), t.askUpP, fileNotes()], [[t.yesUp, () => horizonAt(false)], [t.below, () => horizonAt(true), 'big ghost'], [t.noUp, () => { S.noUp = true; next(); }, 'big ghost']]); }
 function noPlace() { S.view = noPlace; show('result', false); card($('ask'), t.noPlace, [t.stars(S.sol.stars.length), why(), t.noPlaceP, fileNotes()], [[t.redraw, drawHorizon, 'link'], ...(utc() == null ? [[t.fix, retime, 'link']] : [])]); }
 /** One sentence: why the file does not tell where up is */
 function why() {
@@ -96,26 +96,33 @@ function askTime() {
 }
 
 // ---------------------------------------------------------------- horizon by hand
+/** below: the horizon is under the bottom edge, so an empty field opens there and the line is placed by eye */
+function horizonAt(below) { S.below = below; S.line = null; drawHorizon(); }
 function drawHorizon() {
-  const fr = $('frame'), c = $('over'), img = $('photo'), lp = $('loupe'); S.view = drawHorizon; S.line ||= [[.12, .8], [.88, .8]]; let hold = -1, shift = [0, 0]; show('result', false); show('tools', false); fr.className = 'draw'; fr.scrollIntoView({ block: 'start' });
-  const box = card($('ask'), t.drawH, [t.drawP], [[t.doneH, () => {
+  const low = !!S.below, F = S.sol.cam.f / S.sol.h, pad = low ? Math.min(1.8, Math.max(.6, Math.tan(68 * D) * F - .5)) : 0, top = 1 + pad;                // room for a camera that looked up to 68 degrees above the horizon
+  const fr = $('frame'), c = $('over'), img = $('photo'), lp = $('loupe'); S.view = drawHorizon; S.line ||= low ? [[.12, 1.15], [.88, 1.15]] : [[.12, .8], [.88, .8]]; let hold = -1, shift = [0, 0]; show('result', false); show('tools', false); fr.className = 'draw'; fr.scrollIntoView({ block: 'start' });
+  const box = card($('ask'), t.drawH, low ? [t.belowP, el('p', 'aim')] : [t.drawP], [[t.doneH, () => {
     const [a, b] = S.line, r = S.sol; if (Math.hypot((a[0] - b[0]) * r.w, (a[1] - b[1]) * r.h) < .25 * Math.min(r.w, r.h)) { box.querySelector('p').textContent = t.shortH; return; }
-    const q = S.line.map(p => [(p[0] - .5) * r.w, (p[1] - .5) * r.h]); S.up = { how: 'horizon', f: cam => upFromHorizon(cam, ...q), soft: lineSoftness(r.cam, ...q) }; S.noUp = false; end(); next(); if (!$('result').hidden) $('result').scrollIntoView({ block: 'start', behavior: 'smooth' });
-  }], [t.noUp, () => { S.noUp = true; end(); next(); }, 'link']]);
+    const q = S.line.map(p => [(p[0] - .5) * r.w, (p[1] - .5) * r.h]); const eye = (q[0][1] + q[1][1]) / 2 > r.h / 2; S.up = { how: eye ? 'eye' : 'horizon', f: cam => upFromHorizon(cam, ...q), soft: eye ? eyeSoftness(r.cam, ...q, r.h) : lineSoftness(r.cam, ...q) }; S.noUp = false; end(); next(); if (!$('result').hidden) $('result').scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }], [low ? t.inside : t.below, () => { end(); horizonAt(!low); }, 'link'], [t.noUp, () => { S.noUp = true; end(); next(); }, 'link']]);
   const draw = () => {
-    const w = c.clientWidth, h = c.clientHeight, d = Math.min(3, devicePixelRatio || 1), g = c.getContext('2d'); c.width = w * d; c.height = h * d; g.scale(d, d); const [a, b] = S.line.map(p => [p[0] * w, p[1] * h]), L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], R = 20;
+    if (low) { img.style.maxHeight = 78 / top + 'vh'; fr.style.paddingBottom = pad * img.clientHeight + 'px'; aim(); }
+    const w = c.clientWidth, h = img.clientHeight, d = Math.min(3, devicePixelRatio || 1), g = c.getContext('2d'); c.width = w * d; c.height = h * top * d; g.scale(d, d); const [a, b] = S.line.map(p => [p[0] * w, p[1] * h]), L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], R = 20;
     g.lineWidth = 2; g.strokeStyle = '#ffc857'; g.beginPath(); g.moveTo(a[0] - u[0] * 3000, a[1] - u[1] * 3000); g.lineTo(a[0] - u[0] * R, a[1] - u[1] * R); g.moveTo(a[0] + u[0] * R, a[1] + u[1] * R); g.lineTo(b[0] - u[0] * R, b[1] - u[1] * R); g.moveTo(b[0] + u[0] * R, b[1] + u[1] * R); g.lineTo(b[0] + u[0] * 3000, b[1] + u[1] * 3000); g.stroke();
     for (const p of [a, b]) { g.beginPath(); g.arc(p[0], p[1], R, 0, 7); g.lineWidth = 3; g.strokeStyle = '#ffc857'; g.stroke(); g.beginPath(); g.arc(p[0], p[1], 1.5, 0, 7); g.fillStyle = '#ffc857'; g.fill(); }
-    lp.hidden = hold < 0; if (hold < 0) return; const p = S.line[hold], N = 150; lp.width = lp.height = N * d; lp.style.left = p[0] < .5 ? 'auto' : '10px'; lp.style.right = p[0] < .5 ? '10px' : 'auto';
+    lp.hidden = hold < 0 || S.line[hold][1] > 1; if (lp.hidden) return; const p = S.line[hold], N = 150; lp.width = lp.height = N * d; lp.style.left = p[0] < .5 ? 'auto' : '10px'; lp.style.right = p[0] < .5 ? '10px' : 'auto';
     const lg = lp.getContext('2d'), span = Math.max(img.naturalWidth, img.naturalHeight) * .06, nx = p[0] * img.naturalWidth, ny = p[1] * img.naturalHeight; lg.fillStyle = '#000'; lg.fillRect(0, 0, N * d, N * d); lg.drawImage(img, nx - span / 2, ny - span / 2, span, span, 0, 0, N * d, N * d);
     try { const I = lg.getImageData(0, 0, N * d, N * d), q = I.data; let mx = 12; for (let i = 0; i < q.length; i += 16) mx = Math.max(mx, Math.min(q[i + 1], 200)); const k = 235 / mx; for (let i = 0; i < q.length; i += 4) { q[i] *= k; q[i + 1] *= k; q[i + 2] *= k; } lg.putImageData(I, 0, 0); } catch { }      // brighten a dark horizon
     lg.strokeStyle = '#ffc857'; lg.lineWidth = 1.5 * d; lg.beginPath(); lg.moveTo(N * d / 2 - u[0] * N * d, N * d / 2 - u[1] * N * d); lg.lineTo(N * d / 2 + u[0] * N * d, N * d / 2 + u[1] * N * d); lg.stroke();
   };
-  const pos = e => { const r = fr.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; }, lim = x => Math.min(.995, Math.max(.005, x));
-  fr.onpointerdown = e => { const p = pos(e), r = fr.getBoundingClientRect(), d = S.line.map(q => Math.hypot((q[0] - p[0]) * r.width, (q[1] - p[1]) * r.height)); hold = d[0] < d[1] ? 0 : 1; if (d[hold] > 70) { hold = p[0] < .5 ? 0 : 1; if (S.line[0][0] > S.line[1][0]) hold = 1 - hold; } shift = [S.line[hold][0] - p[0], S.line[hold][1] - p[1]]; fr.setPointerCapture(e.pointerId); e.preventDefault(); draw(); };
-  fr.onpointermove = e => { if (hold < 0) return; const p = pos(e); S.line[hold] = [lim(p[0] + shift[0]), lim(p[1] + shift[1])]; draw(); };
+  function aim() {                                                                         // what this line says about the camera: easier to judge than the line itself
+    const r = S.sol, z = upFromHorizon(r.cam, ...S.line.map(p => [(p[0] - .5) * r.w, (p[1] - .5) * r.h])), n = x => Math.round(Math.abs(x) / D), roll = Math.atan2(z[0], -z[1]); box.querySelector('.aim').textContent = t.aim(n(Math.asin(z[2])), n(roll));
+  }
+  const pos = e => { const r = fr.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height * top]; }, lim = (x, m = 1) => Math.min(m - .005, Math.max(.005, x));
+  fr.onpointerdown = e => { const p = pos(e), r = fr.getBoundingClientRect(), d = S.line.map(q => Math.hypot((q[0] - p[0]) * r.width, (q[1] - p[1]) * r.height / top)); hold = d[0] < d[1] ? 0 : 1; if (d[hold] > 70) { hold = p[0] < .5 ? 0 : 1; if (S.line[0][0] > S.line[1][0]) hold = 1 - hold; } shift = [S.line[hold][0] - p[0], S.line[hold][1] - p[1]]; fr.setPointerCapture(e.pointerId); e.preventDefault(); draw(); };
+  fr.onpointermove = e => { if (hold < 0) return; const p = pos(e); S.line[hold] = [lim(p[0] + shift[0]), lim(p[1] + shift[1], top)]; draw(); };
   fr.onpointerup = fr.onpointercancel = () => { hold = -1; draw(); };
-  const end = () => { fr.onpointerdown = fr.onpointermove = fr.onpointerup = fr.onpointercancel = null; fr.className = ''; lp.hidden = true; }; draw(); S.redraw = draw;
+  const end = () => { fr.onpointerdown = fr.onpointermove = fr.onpointerup = fr.onpointercancel = null; fr.className = ''; fr.style.paddingBottom = img.style.maxHeight = ''; lp.hidden = true; }; draw(); S.redraw = draw;
 }
 
 // ---------------------------------------------------------------- no vertical: a strip instead of a point
@@ -138,14 +145,14 @@ function answer() {
     const T1 = $('truth'); T1.replaceChildren(); const p = el('p'); if (place) { const d = band ? Math.abs(r.lat - place.lat) * 111.2 : km(r.lat, r.lon, place.lat, place.lon); p.innerHTML = band ? t.truthLat(Math.round(d)) : t.truth(Math.round(d)); } else p.textContent = t.truthNo; p.className = place ? '' : 'note'; T1.append(p);
     if (place?.ms && ms != null) { const dt = Math.round((place.ms - ms) / 6e4), q = Math.abs(dt); if (q >= 15 && q < 1200) { const r2 = locate(S.cat, S.sol, place.ms, S.up.f), b = el('button', 'small', t.useGps); b.onclick = () => { S.clock = place.ms + S.off * 6e4; next(); }; T1.append(el('p', 'note', t.gps(t.hm(q / 60 | 0, q % 60), Math.round(km(r2.lat, r2.lon, place.lat, place.lon)))), b); } }
   };
-  if (band) { $('where').textContent = t.onlyLat(deg(r.lat, t.N, t.S)); $('coords').textContent = ''; $('sure').textContent = t.onlyLatP(kmR); }
+  if (band) { $('where').textContent = t.onlyLat(deg(r.lat, t.N, t.S)); $('coords').textContent = ''; $('sure').textContent = (S.up.how === 'eye' ? t.sureEye : t.onlyLatP)(kmR); }
   else {
-    const { t: town, d } = townNear(r.lat, r.lon), n = townName(town, ru), c = countryOf(town, ru); $('where').textContent = d < 60 ? t.near_(n, c) : t.from(Math.round(d / 10) * 10, n, c);
-    $('coords').textContent = deg(r.lat, t.N, t.S) + ', ' + deg(r.lon, t.E, t.W); $('sure').textContent = (doubtClock(r, ms, S.off) ? t.sureIf : t.sure)(kmR);
+    const { t: town, d } = townNear(r.lat, r.lon), n = townName(town, ru), c = countryOf(town, ru); $('where').textContent = S.up.how === 'eye' ? t.roughly : d < 60 ? t.near_(n, c) : t.from(Math.round(d / 10) * 10, n, c);
+    $('coords').textContent = deg(r.lat, t.N, t.S) + ', ' + deg(r.lon, t.E, t.W); $('sure').textContent = (S.up.how === 'eye' ? t.sureEye : doubtClock(r, ms, S.off) ? t.sureIf : t.sure)(kmR);
   }
   const bad = band ? null : doubtClock(r, ms, S.off); $('doubt').replaceChildren(); if (bad) { const k = 'd' + bad[0].toUpperCase() + bad.slice(1); card($('doubt'), t[k], [t[k + 'P']], [[t.fix, retime, 'small']], 'card warn'); }
   $('when').replaceChildren(...clockLine());
-  $('how').textContent = t.stars(S.sol.stars.length) + ' ' + t[S.up.how]; if (S.up.how !== 'horizon') { const q = el('button', 'link', t.better); q.onclick = drawHorizon; $('how').append(el('br'), q); }
+  $('how').textContent = t.stars(S.sol.stars.length) + ' ' + t[S.up.how]; if (S.up.how !== 'horizon') { const q = el('button', 'link', S.up.how === 'eye' ? t.move : t.better); q.onclick = drawHorizon; $('how').append(el('br'), q); }
   requestAnimationFrame(() => S && setTimeout(async () => { const s = S, a = r; const place = readPlace(await s.file.arrayBuffer()); if (S === s && S.ans === a) show2(place); })); map.show({ guess: [r.lat, band ? 0 : r.lon], km: kmR, band, ru });
 }
 const [zin, zout] = $('zoom').children; zin.onclick = () => map.zoom(1 / 1.7); zout.onclick = () => map.zoom(1.7);
