@@ -51,6 +51,7 @@ dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 4px 
 dt { color: var(--dim); }
 dd { margin: 0; color: var(--text); overflow-wrap: anywhere; }
 .link { background: none; border: 0; padding: 8px 0; min-height: 44px; color: var(--text); text-decoration: underline; text-underline-offset: 3px; text-align: left; }
+.card > .link { display: block; margin-top: 6px; }
 #mapbox { position: relative; margin: 14px 0; }
 #map { display: block; width: 100%; height: clamp(300px, 62vw, 440px); border-radius: 12px; touch-action: pan-y; cursor: grab; }
 #zoom { position: absolute; right: 10px; top: 10px; display: grid; gap: 8px; }

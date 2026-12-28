@@ -104,7 +104,7 @@ function drawHorizon() {
   const box = card($('ask'), t.drawH, low ? [t.belowP, el('p', 'aim')] : [t.drawP], [[t.doneH, () => {
     const [a, b] = S.line, r = S.sol; if (Math.hypot((a[0] - b[0]) * r.w, (a[1] - b[1]) * r.h) < .25 * Math.min(r.w, r.h)) { box.querySelector('p').textContent = t.shortH; return; }
     const q = S.line.map(p => [(p[0] - .5) * r.w, (p[1] - .5) * r.h]); const eye = (q[0][1] + q[1][1]) / 2 > r.h / 2; S.up = { how: eye ? 'eye' : 'horizon', f: cam => upFromHorizon(cam, ...q), soft: eye ? eyeSoftness(r.cam, ...q, r.h) : lineSoftness(r.cam, ...q) }; S.noUp = false; end(); next(); if (!$('result').hidden) $('result').scrollIntoView({ block: 'start', behavior: 'smooth' });
-  }], [low ? t.inside : t.below, () => { end(); horizonAt(!low); }, 'link'], [t.noUp, () => { S.noUp = true; end(); next(); }, 'link']]);
+  }], [low ? t.inside : t.below, () => { end(); horizonAt(!low); }, 'big ghost'], [t.noUp, () => { S.noUp = true; end(); next(); }, 'big ghost']]);
   const draw = () => {
     if (low) { img.style.maxHeight = 78 / top + 'vh'; fr.style.paddingBottom = pad * img.clientHeight + 'px'; aim(); }
     const w = c.clientWidth, h = img.clientHeight, d = Math.min(3, devicePixelRatio || 1), g = c.getContext('2d'); c.width = w * d; c.height = h * top * d; g.scale(d, d); const [a, b] = S.line.map(p => [p[0] * w, p[1] * h]), L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], R = 20;
